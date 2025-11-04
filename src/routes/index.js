@@ -16,6 +16,7 @@ import dispatchRouter from './dispatch.routes.js';
 import tranferRouter from './tranfer.routes.js';
 import inventoryRouter from './inventory.routes.js';
 import activityRouter from './activity.routes.js';
+import qrScanRouter from './qrScan.routes.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.use('/users', userRouter);
 router.use('/users', employeeRouter);
 router.use('/dropdown', dropdownRouter);
 router.use('/api', activityRouter);
+router.use('/', qrScanRouter); // Global QR scan route
 
 //the routes should be a/c to the company type, so that multiple companies can be added.
 router.use('/konkreteKlinkers', clientRouter);
