@@ -361,29 +361,49 @@ export const createPackingBundles = async (req, res) => {
       const numberOfBundles = remainingItems > 0 ? Math.max(1, fullBundles) : fullBundles;
       console.log("numberOfBundles",numberOfBundles);
 
-      // 8. Generate bundle data with auto-generated QR IDs (NO DATABASE RECORDS YET)
-      const bundleData = [];
-      let itemsAssigned = 0;
+              // 8. Generate bundle data with auto-generated QR IDs (NO DATABASE RECORDS YET)
+        const bundleData = [];
+        const generatedQrIds = new Set(); // Track generated QR IDs to ensure uniqueness within batch
+        let itemsAssigned = 0;
 
-      for (let i = 0; i < numberOfBundles; i++) {
-          let bundleQuantity;
-          if (i < numberOfBundles - 1) {
-              // Assign full bundle_size to all but the last bundle
-              bundleQuantity = bundle_size;
-          } else {
-              // Last bundle gets bundle_size + remainder (or all items if fewer than bundle_size)
-              bundleQuantity = product_quantity - itemsAssigned;
-          }
+        for (let i = 0; i < numberOfBundles; i++) {
+            let bundleQuantity;
+            if (i < numberOfBundles - 1) {
+                // Assign full bundle_size to all but the last bundle
+                bundleQuantity = bundle_size;
+            } else {
+                // Last bundle gets bundle_size + remainder (or all items if fewer than bundle_size)
+                bundleQuantity = product_quantity - itemsAssigned;
+            }
 
-          // Generate unique QR ID: 6-digit random + timestamp (ensures uniqueness)
-          const randomPart = Math.floor(100000 + Math.random() * 900000); // 6-digit random number
-          const timestampPart = Date.now().toString().slice(-6); // Last 6 digits of timestamp
-          const uniqueQrId = `${randomPart}${timestampPart}`; // 12-digit unique ID
-          
-          // Add tiny delay to ensure timestamp changes for next iteration
-          if (i < numberOfBundles - 1) {
-              await new Promise(resolve => setTimeout(resolve, 1));
-          }
+            // Generate unique QR ID: 3 random digits + 5 timestamp digits = 8 digits total
+            // Format: 01241230 where 012 is random and 41230 is from timestamp
+            let uniqueQrId;
+            let collisionCount = 0;
+            const maxAttempts = 100; // Prevent infinite loop
+            
+            do {
+                const randomPart = String(Math.floor(Math.random() * 1000)).padStart(3, '0'); // 3-digit random (000-999)
+                const timestampPart = Date.now().toString().slice(-5); // Last 5 digits of timestamp
+                uniqueQrId = randomPart + timestampPart; // 8-digit unique ID
+                
+                // If collision, wait 1ms to get different timestamp
+                if (generatedQrIds.has(uniqueQrId)) {
+                    collisionCount++;
+                    if (collisionCount >= 10) {
+                        await new Promise(resolve => setTimeout(resolve, 1)); // Wait for next millisecond
+                    }
+                }
+            } while (generatedQrIds.has(uniqueQrId) && collisionCount < maxAttempts);
+            
+            if (collisionCount >= maxAttempts) {
+                return res.status(500).json({
+                    success: false,
+                    message: 'Failed to generate unique QR IDs for all bundles. Please try again.',
+                });
+            }
+            
+            generatedQrIds.add(uniqueQrId); // Track this ID
 
           const bundle = {
               work_order: validatedData.work_order || null,
