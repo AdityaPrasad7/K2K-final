@@ -14,6 +14,7 @@ const app = express();
 const allowedOrigins = [
   'https://k2k-iot.kods.app',
   'http://13.201.103.133',
+  'http://65.2.67.87',
   'https://k2k.kods.work',
   'http://15.206.247.30',
   'http://localhost:5173'
