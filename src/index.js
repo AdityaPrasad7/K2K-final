@@ -32,7 +32,8 @@ const allowedOrigins = [
   'http://localhost:5173',
   'http://iot.k2kinfra.net',
   'https://iot.k2kinfra.net',
-  'capacitor://localhost'
+  'capacitor://localhost',
+  'http://localhost'
 ];
 
 app.use(cors({
