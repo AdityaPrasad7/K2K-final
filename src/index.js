@@ -30,7 +30,8 @@ const allowedOrigins = [
   'https://k2k.kods.work',
   'http://15.206.247.30',
   'http://localhost:5173',
-  'http://iot.k2kinfra.net'
+  'http://iot.k2kinfra.net',
+  'https://iot.k2kinfra.net'
 ];
 
 app.use(cors({
