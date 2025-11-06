@@ -641,7 +641,7 @@ const createIronJobOrder = asyncHandler(async (req, res) => {
 
         // combine them for qrCodeId
         const qrCodeId = `${randomFour}${timestampLastFour}`;
-        console.log("qrCodeId", qrCodeId);
+        // console.log("qrCodeId", qrCodeId);
         
         // const qrContent = `joborder/${jobOrderNumber}/product/${qrCodeId}`;
         const qrContent = qrCodeId;
