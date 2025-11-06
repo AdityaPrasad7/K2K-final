@@ -324,14 +324,206 @@ const getEmployees = asyncHandler(async (req, res) => {
       .find();
     //   .select('_id name')
     //   .lean();
-  
+
     if (!employees?.length) {
-      return sendResponse(res, new ApiResponse(200, [], 'No employees found'));
+      return sendResponse(res, new ApiResponse(200, [], 'No employees found')); 
     }
-  
-    return sendResponse(res, new ApiResponse(200, employees, 'Employees fetched successfully'));
+
+    return sendResponse(res, new ApiResponse(200, employees, 'Employees fetched successfully'));                                                                
   });
-  
+
+const getEmployeeById = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    // Validate ObjectId
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, 'Invalid employee ID format');
+    }
+
+    try {
+        const employee = await Employee.findById(id).lean();
+
+        if (!employee) {
+            throw new ApiError(404, 'Employee not found');
+        }
+
+        // Format timestamps to IST
+        const formattedEmployee = formatDateToIST(employee);
+
+        return sendResponse(res, new ApiResponse(200, formattedEmployee, 'Employee fetched successfully'));                                                     
+    } catch (error) {
+        if (error instanceof ApiError) {
+            throw error;
+        }
+        console.error('Error fetching employee by ID:', error);
+        throw new ApiError(500, 'Error fetching employee by ID');
+    }
+});
+
+const updateEmployee = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    // Validate ObjectId
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, 'Invalid employee ID format');
+    }
+
+    // Validation schema (all fields optional for update)
+    const employeeSchema = Joi.object({
+        name: Joi.string().optional().messages({
+            'string.empty': 'Name cannot be empty',
+        }),
+        email: Joi.string()
+            .email()
+            .optional()
+            .messages({
+                'string.email': 'Email must be a valid email address',
+                'string.empty': 'Email cannot be empty',
+            }),
+        phoneNumber: Joi.string()
+            .pattern(/^[0-9]{10}$/)
+            .optional()
+            .allow(null, '')
+            .messages({
+                'string.pattern.base': 'Phone number must be a 10-digit number',
+            }),
+        emp_code: Joi.string().optional().messages({
+            'string.empty': 'Employee code cannot be empty',
+        }),
+        factory: Joi.string().optional().messages({
+            'string.empty': 'Factory cannot be empty',
+        }),
+        role: Joi.string().optional().messages({
+            'string.empty': 'Role cannot be empty',
+        }),
+        address: Joi.string().optional().messages({
+            'string.empty': 'Address cannot be empty',
+        }),
+                  permissions: Joi.array().items(
+              Joi.object({
+                  module: Joi.string(),
+                  type: Joi.string().valid('standard', 'tab').optional(),
+                  enabled: Joi.boolean().optional(),
+                  create: Joi.boolean().optional(),
+                  read: Joi.boolean().optional(),
+                  update: Joi.boolean().optional(),
+                  updateStatus: Joi.boolean().optional(),
+                  delete: Joi.boolean().optional(),
+                  tabs: Joi.array().items(
+                      Joi.object({
+                          name: Joi.string().required(),
+                          enabled: Joi.boolean().required()
+                      })
+                  ).optional()
+              })
+          ).optional(),
+                  password: Joi.string().min(6).optional().messages({
+              'string.min': 'Password must be at least 6 characters long',
+          }),
+      });
+
+      // Validate request body - stripUnknown removes fields like _id that aren't in schema
+      const { error, value } = employeeSchema.validate(req.body, { 
+          abortEarly: false,
+          stripUnknown: true 
+      });
+      if (error) {
+          throw new ApiError(400, 'Validation failed', error.details);
+      }
+
+      // Check if employee exists
+      const existingEmployee = await Employee.findById(id);
+    if (!existingEmployee) {
+        throw new ApiError(404, 'Employee not found');
+    }
+
+    // Prepare update data
+    const updateData = {};
+
+    if (value.name !== undefined) updateData.name = value.name;
+    if (value.email !== undefined) updateData.email = value.email;
+    if (value.phoneNumber !== undefined) updateData.phoneNumber = value.phoneNumber || null;
+    if (value.emp_code !== undefined) updateData.emp_code = value.emp_code;
+    if (value.factory !== undefined) updateData.factory = value.factory;
+    if (value.role !== undefined) updateData.role = value.role;
+    if (value.address !== undefined) updateData.address = value.address;
+    if (value.password !== undefined) updateData.password = value.password;
+
+    // Process permissions if provided
+    if (value.permissions !== undefined) {
+        const permissionsToSave = value.permissions.map(permission => {
+            const basePermission = {
+                module: permission.module,
+            };
+
+            if (permission.type === 'standard' || (!permission.type && permission.create !== undefined)) {
+                return {
+                    ...basePermission,
+                    create: permission.create || false,
+                    read: permission.read || false,
+                    update: permission.update || false,
+                    updateStatus: permission.updateStatus || false,
+                    delete: permission.delete || false
+                };
+            } else if (permission.type === 'tab' || permission.tabs) {
+                return {
+                    ...basePermission,
+                    tabs: permission.tabs?.map(tab => ({
+                        name: tab.name,
+                        enabled: tab.enabled || false
+                    })) || []
+                };
+            }
+            
+            // Fallback: preserve existing structure
+            return {
+                ...basePermission,
+                create: permission.create !== undefined ? permission.create : false,
+                read: permission.read !== undefined ? permission.read : false,
+                update: permission.update !== undefined ? permission.update : false,
+                updateStatus: permission.updateStatus !== undefined ? permission.updateStatus : false,
+                delete: permission.delete !== undefined ? permission.delete : false,
+                tabs: permission.tabs || []
+            };
+        });
+        updateData.permissions = permissionsToSave;
+    }
+
+    // Update employee
+    const updatedEmployee = await Employee.findByIdAndUpdate(
+        id,
+        { $set: updateData },
+        { new: true, runValidators: true }
+    ).lean();
+
+    if (!updatedEmployee) {
+        throw new ApiError(404, 'Employee not found');
+    }
+
+    // Update User model if email or name changed
+    if (value.email || value.name) {
+        try {
+            const userUpdateData = {};
+            if (value.email) userUpdateData.email = value.email;
+            if (value.name) userUpdateData.username = value.name;
+            if (value.password) userUpdateData.password = value.password;
+
+            await User.findOneAndUpdate(
+                { email: existingEmployee.email },
+                { $set: userUpdateData },
+                { new: true }
+            );
+        } catch (userError) {
+            console.error('Error updating user:', userError);
+            // Don't throw error, just log it
+        }
+    }
+
+    // Format timestamps to IST
+    const formattedEmployee = formatDateToIST(updatedEmployee);
+
+    return sendResponse(res, new ApiResponse(200, formattedEmployee, 'Employee updated successfully'));
+});
 
   //Login
 
@@ -375,4 +567,4 @@ const getEmployees = asyncHandler(async (req, res) => {
 //   }
 // };
 
-export { createEmployee,getEmployees };
+export { createEmployee, getEmployees, getEmployeeById, updateEmployee };
