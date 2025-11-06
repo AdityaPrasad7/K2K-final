@@ -1583,18 +1583,25 @@ export const getJobOrderById = async (req, res) => {
       },
 
       // Lookup DailyProduction data to get achieved_quantity and rejected_quantity
+      // We need to match each job order product line item to its specific DailyProduction record
+      // Since DailyProduction records are created in the same order as job order products,
+      // we'll match by product_id + date, and use creation order (createdAt) as tiebreaker
       {
         $lookup: {
           from: 'dailyproductions',
           let: { job_order_id: '$_id' },
           pipeline: [
             { $match: { $expr: { $eq: ['$job_order', '$$job_order_id'] } } },
+            { $sort: { createdAt: 1 } }, // Sort by creation time to maintain order
             { $unwind: '$products' },
+            // Keep individual production records with date, product_id, and createdAt for matching
             {
-              $group: {
-                _id: '$products.product_id',
-                achieved_quantity: { $sum: '$products.achieved_quantity' },
-                rejected_quantity: { $sum: '$products.rejected_quantity' },
+              $project: {
+                product_id: '$products.product_id',
+                date: '$date',
+                achieved_quantity: '$products.achieved_quantity',
+                rejected_quantity: '$products.rejected_quantity',
+                createdAt: '$createdAt', // Preserve creation order for matching
               },
             },
           ],
@@ -1603,170 +1610,279 @@ export const getJobOrderById = async (req, res) => {
       },
 
       // Transform the products array
+      // We'll match each product to its DailyProduction by product_id + date + creation order
       {
         $addFields: {
           products: {
             $map: {
-              input: '$products',
-              as: 'p',
+              input: { $range: [0, { $size: '$products' }] },
+              as: 'idx',
               in: {
-                _id: '$$p._id',
-                product: '$$p.product',
-                planned_quantity: '$$p.planned_quantity',
-                scheduled_date: '$$p.scheduled_date',
-                description: {
-                  $let: {
-                    vars: {
-                      pd: {
-                        $arrayElemAt: [
-                          '$product_details',
-                          {
-                            $indexOfArray: ['$product_details._id', '$$p.product'],
-                          },
-                        ],
+                $let: {
+                  vars: {
+                    p: { $arrayElemAt: ['$products', '$$idx'] },
+                    // Get all matching DailyProduction records for this product
+                    matchingProds: {
+                      $filter: {
+                        input: '$daily_production_data',
+                        as: 'dp',
+                        cond: {
+                          $and: [
+                            { $eq: ['$$dp.product_id', { $getField: { field: 'product', input: { $arrayElemAt: ['$products', '$$idx'] } } }] },
+                            {
+                              $eq: [
+                                { $dateToString: { format: '%Y-%m-%d', date: '$$dp.date' } },
+                                {
+                                  $dateToString: {
+                                    format: '%Y-%m-%d',
+                                    date: { $getField: { field: 'scheduled_date', input: { $arrayElemAt: ['$products', '$$idx'] } } },
+                                  },
+                                },
+                              ],
+                            },
+                          ],
+                        },
                       },
                     },
-                    in: '$$pd.description',
-                  },
-                },
-                material_code: {
-                  $let: {
-                    vars: {
-                      pd: {
-                        $arrayElemAt: [
-                          '$product_details',
-                          {
-                            $indexOfArray: ['$product_details._id', '$$p.product'],
+                    // Count previous products with same product_id + date
+                    previousMatches: {
+                      $size: {
+                        $filter: {
+                          input: { $range: [0, '$$idx'] },
+                          as: 'prevIdx',
+                          cond: {
+                            $and: [
+                              {
+                                $eq: [
+                                  { $getField: { field: 'product', input: { $arrayElemAt: ['$products', '$$prevIdx'] } } },
+                                  { $getField: { field: 'product', input: { $arrayElemAt: ['$products', '$$idx'] } } },
+                                ],
+                              },
+                              {
+                                $eq: [
+                                  {
+                                    $dateToString: {
+                                      format: '%Y-%m-%d',
+                                      date: { $getField: { field: 'scheduled_date', input: { $arrayElemAt: ['$products', '$$prevIdx'] } } },
+                                    },
+                                  },
+                                  {
+                                    $dateToString: {
+                                      format: '%Y-%m-%d',
+                                      date: { $getField: { field: 'scheduled_date', input: { $arrayElemAt: ['$products', '$$idx'] } } },
+                                    },
+                                  },
+                                ],
+                              },
+                            ],
                           },
-                        ],
+                        },
                       },
                     },
-                    in: '$$pd.material_code',
-                  },
-                },
-                machine_id: '$$p.machine_name',
-                machine_name: {
-                  $let: {
-                    vars: {
-                      md: {
-                        $arrayElemAt: [
-                          '$machine_details',
-                          {
-                            $indexOfArray: ['$machine_details._id', '$$p.machine_name'],
+                    matchingProd: {
+                      $arrayElemAt: [
+                        {
+                          $filter: {
+                            input: '$daily_production_data',
+                            as: 'dp',
+                            cond: {
+                              $and: [
+                                {
+                                  $eq: [
+                                    '$$dp.product_id',
+                                    { $getField: { field: 'product', input: { $arrayElemAt: ['$products', '$$idx'] } } },
+                                  ],
+                                },
+                                {
+                                  $eq: [
+                                    { $dateToString: { format: '%Y-%m-%d', date: '$$dp.date' } },
+                                    {
+                                      $dateToString: {
+                                        format: '%Y-%m-%d',
+                                        date: { $getField: { field: 'scheduled_date', input: { $arrayElemAt: ['$products', '$$idx'] } } },
+                                      },
+                                    },
+                                  ],
+                                },
+                              ],
+                            },
                           },
-                        ],
-                      },
-                    },
-                    in: '$$md.name',
-                  },
-                },
-                plant_id: {
-                  $let: {
-                    vars: {
-                      pd: {
-                        $arrayElemAt: [
-                          '$product_details',
-                          {
-                            $indexOfArray: ['$product_details._id', '$$p.product'],
-                          },
-                        ],
-                      },
-                      pld: {
-                        $arrayElemAt: [
-                          '$plant_details',
-                          {
-                            $indexOfArray: ['$plant_details._id', {
-                              $let: {
-                                vars: {
-                                  pd: {
-                                    $arrayElemAt: [
-                                      '$product_details',
+                        },
+                        {
+                          $size: {
+                            $filter: {
+                              input: { $range: [0, '$$idx'] },
+                              as: 'prevIdx',
+                              cond: {
+                                $and: [
+                                  {
+                                    $eq: [
+                                      { $arrayElemAt: ['$products', '$$prevIdx'] },
+                                      { $arrayElemAt: ['$products', '$$idx'] },
+                                    ],
+                                  },
+                                  {
+                                    $eq: [
                                       {
-                                        $indexOfArray: ['$product_details._id', '$$p.product'],
+                                        $dateToString: {
+                                          format: '%Y-%m-%d',
+                                          date: { $arrayElemAt: ['$products', '$$prevIdx'] },
+                                        },
+                                      },
+                                      {
+                                        $dateToString: {
+                                          format: '%Y-%m-%d',
+                                          date: { $arrayElemAt: ['$products', '$$idx'] },
+                                        },
                                       },
                                     ],
                                   },
-                                },
-                                in: '$$pd.plant',
+                                ],
                               },
-                            }],
+                            },
                           },
-                        ],
+                        },
+                      ],
+                    },
+                  },
+                  in: {
+                    _id: '$$p._id',
+                    product: '$$p.product',
+                    planned_quantity: '$$p.planned_quantity',
+                    scheduled_date: '$$p.scheduled_date',
+                    description: {
+                      $let: {
+                        vars: {
+                          pd: {
+                            $arrayElemAt: [
+                              '$product_details',
+                              { $indexOfArray: ['$product_details._id', '$$p.product'] },
+                            ],
+                          },
+                        },
+                        in: '$$pd.description',
                       },
                     },
-                    in: '$$pld._id',
-                  },
-                },
-                plant_name: {
-                  $let: {
-                    vars: {
-                      pd: {
-                        $arrayElemAt: [
-                          '$product_details',
-                          {
-                            $indexOfArray: ['$product_details._id', '$$p.product'],
+                    material_code: {
+                      $let: {
+                        vars: {
+                          pd: {
+                            $arrayElemAt: [
+                              '$product_details',
+                              { $indexOfArray: ['$product_details._id', '$$p.product'] },
+                            ],
                           },
-                        ],
+                        },
+                        in: '$$pd.material_code',
                       },
-                      pld: {
-                        $arrayElemAt: [
-                          '$plant_details',
-                          {
-                            $indexOfArray: ['$plant_details._id', {
-                              $let: {
-                                vars: {
-                                  pd: {
-                                    $arrayElemAt: [
-                                      '$product_details',
-                                      {
-                                        $indexOfArray: ['$product_details._id', '$$p.product'],
+                    },
+                    machine_id: '$$p.machine_name',
+                    machine_name: {
+                      $let: {
+                        vars: {
+                          md: {
+                            $arrayElemAt: [
+                              '$machine_details',
+                              { $indexOfArray: ['$machine_details._id', '$$p.machine_name'] },
+                            ],
+                          },
+                        },
+                        in: '$$md.name',
+                      },
+                    },
+                    plant_id: {
+                      $let: {
+                        vars: {
+                          pd: {
+                            $arrayElemAt: [
+                              '$product_details',
+                              { $indexOfArray: ['$product_details._id', '$$p.product'] },
+                            ],
+                          },
+                          pld: {
+                            $arrayElemAt: [
+                              '$plant_details',
+                              {
+                                $indexOfArray: [
+                                  '$plant_details._id',
+                                  {
+                                    $let: {
+                                      vars: {
+                                        pd: {
+                                          $arrayElemAt: [
+                                            '$product_details',
+                                            {
+                                              $indexOfArray: [
+                                                '$product_details._id',
+                                                '$$p.product',
+                                              ],
+                                            },
+                                          ],
+                                        },
                                       },
-                                    ],
+                                      in: '$$pd.plant',
+                                    },
                                   },
-                                },
-                                in: '$$pd.plant',
+                                ],
                               },
-                            }],
+                            ],
                           },
-                        ],
+                        },
+                        in: '$$pld._id',
                       },
                     },
-                    in: '$$pld.plant_name',
-                  },
-                },
-                achieved_quantity: {
-                  $let: {
-                    vars: {
-                      dp: {
-                        $arrayElemAt: [
-                          '$daily_production_data',
-                          {
-                            $indexOfArray: ['$daily_production_data._id', '$$p.product'],
+                    plant_name: {
+                      $let: {
+                        vars: {
+                          pd: {
+                            $arrayElemAt: [
+                              '$product_details',
+                              { $indexOfArray: ['$product_details._id', '$$p.product'] },
+                            ],
                           },
-                        ],
+                          pld: {
+                            $arrayElemAt: [
+                              '$plant_details',
+                              {
+                                $indexOfArray: [
+                                  '$plant_details._id',
+                                  {
+                                    $let: {
+                                      vars: {
+                                        pd: {
+                                          $arrayElemAt: [
+                                            '$product_details',
+                                            {
+                                              $indexOfArray: [
+                                                '$product_details._id',
+                                                '$$p.product',
+                                              ],
+                                            },
+                                          ],
+                                        },
+                                      },
+                                      in: '$$pd.plant',
+                                    },
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        },
+                        in: '$$pld.plant_name',
                       },
                     },
-                    in: { $ifNull: ['$$dp.achieved_quantity', 0] },
-                  },
-                },
-                rejected_quantity: {
-                  $let: {
-                    vars: {
-                      dp: {
-                        $arrayElemAt: [
-                          '$daily_production_data',
-                          {
-                            $indexOfArray: ['$daily_production_data._id', '$$p.product'],
-                          },
-                        ],
-                      },
-                    },
-                    in: { $ifNull: ['$$dp.rejected_quantity', 0] },
+                    achieved_quantity: { $ifNull: ['$$matchingProd.achieved_quantity', 0] },
+                    rejected_quantity: { $ifNull: ['$$matchingProd.rejected_quantity', 0] },
                   },
                 },
               },
             },
           },
+        },
+      },
+      {
+        $addFields: {
           client_name: { $ifNull: ['$client.name', 'N/A'] },
           client_address: { $ifNull: ['$client.address', 'N/A'] },
           project_name: { $ifNull: ['$project.name', 'N/A'] },
