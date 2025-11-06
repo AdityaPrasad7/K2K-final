@@ -3,7 +3,8 @@ import {
     createEmployee,
     getEmployees,
     getEmployeeById,
-    updateEmployee
+    updateEmployee,
+    deleteEmployee
 } from "../controllers/employeeController.js";
 import { factoryPermissions } from "../models/permissions.model.js";
 const router = Router();
@@ -12,6 +13,7 @@ router.route("/emplyee/create").post(createEmployee);
 router.route("/emplyee/get").get(getEmployees);
 router.route("/emplyee/get/:id").get(getEmployeeById);
 router.route("/emplyee/update/:id").put(updateEmployee);
+router.route("/emplyee/delete/:id").delete(deleteEmployee);
 // router.route("/emplyee/login").post(employeeLogin);
 
 // Get permissions by factory
