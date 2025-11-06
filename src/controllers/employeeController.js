@@ -567,4 +567,32 @@ const updateEmployee = asyncHandler(async (req, res) => {
 //   }
 // };
 
-export { createEmployee, getEmployees, getEmployeeById, updateEmployee };
+const deleteEmployee = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    // Validate ObjectId
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, 'Invalid employee ID format');
+    }
+
+    // Check if employee exists
+    const employee = await Employee.findById(id);
+    if (!employee) {
+        throw new ApiError(404, 'Employee not found');
+    }
+
+    // Delete associated User record if exists
+    try {
+        await User.findOneAndDelete({ email: employee.email });
+    } catch (userError) {
+        console.error('Error deleting associated user:', userError);
+        // Don't throw error, just log it - continue with employee deletion
+    }
+
+    // Delete employee
+    await Employee.findByIdAndDelete(id);
+
+    return sendResponse(res, new ApiResponse(200, null, 'Employee deleted successfully'));
+});
+
+export { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee };
