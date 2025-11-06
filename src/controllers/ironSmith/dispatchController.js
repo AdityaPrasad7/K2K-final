@@ -822,13 +822,21 @@ const createDispatch = asyncHandler(async (req, res, next) => {
       );
 
       // Add to dispatch products with required fields in schema
+      // Handle weight: if explicitly provided (not null/undefined/empty), use it; otherwise default to 0
+      // Do NOT use workOrderProduct weight as fallback - if user doesn't provide weight, save 0
+      let finalWeight = 0;
+      if (weight !== null && weight !== undefined && weight !== '' && weight !== 'null') {
+        const parsedWeight = parseFloat(weight);
+        finalWeight = isNaN(parsedWeight) ? 0 : parsedWeight;
+      }
+      
       dispatchProducts.push({
         shape_id: joProduct?.shape,
         object_id,
         product_name: undefined,
         dispatch_quantity,
         bundle_size: dispatch_quantity, // fallback allocation
-        weight: weight ? parseFloat(weight) : (workOrderProduct?.weight ? parseFloat(workOrderProduct.weight) : 0),
+        weight: finalWeight,
         rate: rate !== undefined && rate !== null && rate !== '' ? Number(rate) : undefined,
         hsn_code: hsn_code && hsn_code !== 'null' ? hsn_code : (workOrderProduct?.hsn_code || null),
         qr_code: qr_code_id,
