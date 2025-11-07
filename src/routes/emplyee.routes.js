@@ -67,7 +67,6 @@ const factoryModules = {
         tabs: ["Past DPR", "Current DPR", "Future DPR"]
       },
       { name: "QC Check", type: "standard" },
-      { name: "Packing", type: "standard" },
       { name: "Dispatch", type: "standard" },
       { name: "Users", type: "standard" }
     ]
