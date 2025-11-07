@@ -30,45 +30,37 @@ const factoryModules = {
       { name: "Work Order", type: "standard" },
       { name: "Job Order", type: "standard" },
       { name: "Internal Work Order", type: "standard" },
-      { 
-        name: "Production", 
-        type: "tab",
-        tabs: ["Cutting", "Machining", "Assembling", "Glass fixing / glazing"]
-      },
       { name: "Packings", type: "standard" },
       { name: "Dispatch", type: "standard" },
-      { name: "Users", type: "standard" }
+      { name: "Users", type: "standard" },
+      { name: "Production", type: "standard" }
     ]
   },
   "Konkrete Klinkers": {
     modules: [
       { name: "Work Order", type: "standard" },
       { name: "Job Order", type: "standard" },
-      { 
-        name: "Production", 
-        type: "tab",
-         tabs: ["Past DPR", "Current DPR", "Future DPR"]
-      },
       { name: "QC Check", type: "standard" },
       { name: "Packing", type: "standard" },
       { name: "Dispatch", type: "standard" },
       { name: "Inventory", type: "standard" },
       { name: "Stock Management", type: "standard" },
-      { name: "Users", type: "standard" }
+      { name: "Users", type: "standard" },
+      { name: "Production", type: "standard" }
     ]
   },
   "Iron Smith": {
     modules: [
       { name: "Work Order", type: "standard" },
       { name: "Job Order", type: "standard" },
+      { name: "QC Check", type: "standard" },
+      { name: "Dispatch", type: "standard" },
+      { name: "Users", type: "standard" },
       { 
         name: "Production", 
         type: "tab",
         tabs: ["Past DPR", "Current DPR", "Future DPR"]
-      },
-      { name: "QC Check", type: "standard" },
-      { name: "Dispatch", type: "standard" },
-      { name: "Users", type: "standard" }
+      }
     ]
   }
 };
